@@ -228,6 +228,18 @@ class TestASA(unittest.TestCase):
             plt.legend()
             plt.show()
 
+    def test_millidecade_bands_band_none(self):
+        # Documented default: None is broadband up to Nyquist (4 kHz in this fixture)
+        milli_psd = self.asa.hybrid_millidecade_bands(band=None)
+        milli_explicit = self.asa.hybrid_millidecade_bands(band=[0, 4000])
+        assert (milli_psd.frequency_bins[0] == 0) & (
+            milli_psd.frequency_bins[-1] == 4000
+        )
+        np.testing.assert_allclose(
+            milli_psd["millidecade_bands"].values,
+            milli_explicit["millidecade_bands"].values,
+        )
+
     def test_millidecade_bands_gridded(self):
         # Set the frequency resolution to 1 Hz
         # Check for the complete broadband and a band filtered in the lower frequencies
