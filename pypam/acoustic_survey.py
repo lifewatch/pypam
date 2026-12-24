@@ -12,6 +12,7 @@ import zipfile
 
 import dateutil.parser as parser
 import seaborn as sns
+import soundfile as sf
 import xarray
 from tqdm import tqdm
 
@@ -432,6 +433,9 @@ class ASA:
         Returns:
             An xarray dataset with the band_density (or band_spectrum) and the millidecade_bands variables
         """
+        if band is None:
+            wav = self.acu_files[0][0]
+            band = [0, sf.info(wav).samplerate / 2]
         spectra_ds = self.evolution_freq_dom(
             "_spectrum", band=band, db=False, percentiles=percentiles, scaling=method
         )
