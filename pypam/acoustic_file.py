@@ -513,6 +513,7 @@ class AcuFile(acoustic_chunk.GenericAcuFile):
             millidecade_bands_limits,
             millidecade_bands_c,
             fft_bin_width=fft_bin_width,
+            scaling=method,
             db=db,
         )
         spectra_ds["millidecade_bands"] = hybrid_millidecade_ds

@@ -101,6 +101,49 @@ def test_psd_to_millidecades(artificial_data):
     ).sum() == 0
 
 
+@pytest.mark.parametrize(
+    ("scaling", "bin_value"), [("density", 1.0), ("spectrum", 4.0)]
+)
+def test_spectra_ds_to_bands_keeps_flat_density_in_narrow_band(scaling, bin_value):
+    """A band inside one FFT cell must not count that cell twice."""
+    psd = xarray.DataArray(
+        [[bin_value, bin_value, bin_value]],
+        coords={"id": [0], "frequency": [0.0, 4.0, 8.0]},
+        dims=["id", "frequency"],
+    )
+
+    bands = utils.spectra_ds_to_bands(
+        psd,
+        bands_limits=[4.2, 4.8],
+        bands_c=[4.5],
+        fft_bin_width=4.0,
+        scaling=scaling,
+        db=False,
+    )
+
+    np.testing.assert_allclose(bands.values, [[1.0]])
+
+
+def test_spectra_ds_to_bands_integrates_density_before_averaging():
+    """Flat density is invariant to FFT-cell width."""
+    psd = xarray.DataArray(
+        [[1.0, 1.0, 1.0]],
+        coords={"id": [0], "frequency": [0.0, 4.0, 8.0]},
+        dims=["id", "frequency"],
+    )
+
+    bands = utils.spectra_ds_to_bands(
+        psd,
+        bands_limits=[1.0, 7.0],
+        bands_c=[4.0],
+        fft_bin_width=4.0,
+        scaling="density",
+        db=False,
+    )
+
+    np.testing.assert_allclose(bands.values, [[1.0]])
+
+
 def test_hmb_to_decidecade():
     daily_ds = xarray.load_dataset(f"{test_dir}//test_data/test_day.nc")
     daily_ds_deci = utils.hmb_to_decidecade(
