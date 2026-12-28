@@ -519,6 +519,7 @@ def spectra_ds_to_bands(
     fft_bin_width: float,
     freq_coord: str = "frequency",
     db: bool = True,
+    scaling: str = "spectrum",
 ) -> xarray.DataArray:
     """
     Group the psd according to the limits band_limits given. If a limit is not aligned with the limits in the psd
@@ -533,12 +534,17 @@ def spectra_ds_to_bands(
         fft_bin_width: fft bin width in seconds
         freq_coord : Name of the frequency coordinate
         db: Set to True to return db instead of linear units
+        scaling: ``"density"`` for PSD values per Hz or ``"spectrum"`` for
+            power per FFT bin.
 
 
     Returns:
         xarray DataArray with frequency_bins instead of frequency as a dimension.
 
     """
+    if scaling not in {"density", "spectrum"}:
+        raise ValueError("scaling must be 'density' or 'spectrum'")
+
     fft_freq_indices = (
         np.floor((np.array(bands_limits) + (fft_bin_width / 2)) / fft_bin_width)
     ).astype(int)
@@ -567,29 +573,51 @@ def spectra_ds_to_bands(
         - psd[freq_coord].values[0]
     )
 
+    same_fft_bin = limits_df["lower_indexes"] == limits_df["upper_indexes"]
+    limits_df.loc[same_fft_bin, "lower_factor"] = (
+        limits_df.loc[same_fft_bin, "upper_freq"]
+        - limits_df.loc[same_fft_bin, "lower_freq"]
+    )
+    limits_df.loc[same_fft_bin, "upper_factor"] = 0
+
+    if scaling == "density":
+        border_scale = 1
+        interior_scale = fft_bin_width
+    else:
+        border_scale = 1 / fft_bin_width
+        interior_scale = 1
+
     psd_limits_lower = (
         psd.isel(**{freq_coord: limits_df["lower_indexes"].values})
         * [limits_df["lower_factor"]]
-        / fft_bin_width
+        * border_scale
     )
     psd_limits_upper = (
         psd.isel(**{freq_coord: limits_df["upper_indexes"].values})
         * [limits_df["upper_factor"]]
-        / fft_bin_width
+        * border_scale
     )
     # Bin the bands and add the borders
     psd_without_borders = psd.drop_isel(**{freq_coord: fft_freq_indices})
+    psd_without_borders = psd_without_borders.where(
+        (psd_without_borders[freq_coord] >= bands_limits[0])
+        & (psd_without_borders[freq_coord] < bands_limits[-1]),
+        drop=True,
+    )
     new_coord_name = freq_coord + "_bins"
     if len(psd_without_borders[freq_coord]) == 0:
-        psd_bands = xarray.zeros_like(psd)
+        psd_bands = xarray.zeros_like(psd_limits_lower)
         psd_bands = psd_bands.assign_coords({new_coord_name: (freq_coord, bands_c)})
         psd_bands = psd_bands.swap_dims({freq_coord: new_coord_name}).drop_vars(
             freq_coord
         )
     else:
-        psd_bands = psd_without_borders.groupby_bins(
-            freq_coord, bins=bands_limits, labels=bands_c, right=False
-        ).sum()
+        psd_bands = (
+            psd_without_borders.groupby_bins(
+                freq_coord, bins=bands_limits, labels=bands_c, right=False
+            ).sum()
+            * interior_scale
+        )
         psd_bands = psd_bands.fillna(0)
     psd_bands = psd_bands + psd_limits_lower.values + psd_limits_upper.values
     psd_bands = psd_bands.assign_coords(
@@ -1126,6 +1154,7 @@ def hmb_to_decidecade(
         fft_bin_width,
         freq_coord=freq_coord,
         db=False,
+        scaling="density",
     )
 
     # Compute the decidecades on the non-linear part

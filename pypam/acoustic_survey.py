@@ -444,6 +444,7 @@ class ASA:
             bands_limits,
             bands_c,
             fft_bin_width=fft_bin_width,
+            scaling=method,
             db=db,
         )
 
